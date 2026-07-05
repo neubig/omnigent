@@ -20,13 +20,10 @@ executor:
     api_key: $OPENAI_API_KEY
 ```
 
-The harness uses an OpenHands local SDK conversation and registers lightweight
-workspace shell/file tools inside the plugin. Tool calls are executed inside
-OpenHands and are mirrored back to Omnigent as observed tool events.
-
-This package intentionally depends on `openhands-sdk` without `openhands-tools`
-for now. Current `openhands-tools` releases resolve to a transitive
-`websockets>=15` dependency, while this Omnigent branch pins `websockets<15`.
+The harness uses an OpenHands local SDK conversation with the default
+`openhands-tools` preset: terminal, file editor, task tracker, browser tools,
+and optional sub-agent delegation. Tool calls are executed inside OpenHands and
+are mirrored back to Omnigent as observed tool events.
 
 ## Configuration
 
@@ -38,6 +35,10 @@ The plugin spawn-env builder reads the Omnigent agent spec and sets:
 - `HARNESS_OPENHANDS_CWD`
 - `HARNESS_OPENHANDS_ENABLE_BROWSER`
 - `HARNESS_OPENHANDS_ENABLE_SUB_AGENTS`
+
+Browser tools are enabled by default. Set `enable_browser: false` in the
+Omnigent executor config to disable them. Set `enable_sub_agents: true` to add
+OpenHands' sub-agent delegation toolset.
 
 If no explicit API key is supplied, the OpenHands SDK falls back to its normal
 environment-variable provider resolution, such as `OPENAI_API_KEY`.

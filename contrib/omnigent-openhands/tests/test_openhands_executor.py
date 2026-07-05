@@ -8,6 +8,7 @@ from omnigent.community.harness.openhands.inner.openhands_executor import (
     OpenHandsSDKExecutor,
     _content_text,
     _conversation_id,
+    _finish_text,
     _history_prompt,
     _latest_user_text,
     _strip_think_blocks,
@@ -68,6 +69,12 @@ def test_strip_think_blocks_tracks_streaming_state() -> None:
     text, in_think = _strip_think_blocks("still hidden</think>done", in_think)
     assert text == "done"
     assert in_think is False
+
+
+def test_finish_text_falls_back_to_action_message() -> None:
+    assert _finish_text("finish", "", {"message": "DONE"}) == "DONE"
+    assert _finish_text("finish", "OK", {"message": "DONE"}) == "OK"
+    assert _finish_text("file_editor", "", {"message": "DONE"}) is None
 
 
 def test_conversation_id_maps_session_key_to_uuid() -> None:

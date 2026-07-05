@@ -103,7 +103,7 @@ def get_contribution() -> HarnessContribution:
                 effort=EffortFamily.NONE,
                 model_family=ModelFamily.MULTI,
                 auth=AuthModel.OMNIGENT_CREDENTIAL,
-                subagents=False,
+                subagents=True,
                 interrupt=True,
                 streaming=True,
             )

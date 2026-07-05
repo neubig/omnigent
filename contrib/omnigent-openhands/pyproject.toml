@@ -10,11 +10,8 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "omnigent==0.5.0.dev0",
-    # Omnigent currently pins websockets<15. Recent OpenHands SDK releases and
-    # openhands-tools resolve to transitive websockets>=15 dependencies, so this
-    # package uses the latest compatible SDK line and registers local tools.
-    "openhands-sdk>=1.11,<1.12",
-    "fastmcp>=2.11.3,<2.13",
+    "openhands-sdk>=1.31,<2",
+    "openhands-tools>=1.31,<2",
 ]
 
 [project.entry-points."omnigent.community.harness"]

@@ -188,6 +188,15 @@ def _strip_think_blocks(text: str, in_think: bool) -> tuple[str, bool]:
     return "".join(visible), in_think
 
 
+def _finish_text(tool_name: str, result: Any, args: dict[str, Any]) -> str | None:
+    if tool_name != "finish":
+        return None
+    if isinstance(result, str) and result:
+        return result
+    message = args.get("message")
+    return message if isinstance(message, str) and message else None
+
+
 class OpenHandsSDKExecutor(Executor):
     """Run Omnigent turns through the OpenHands Software Agent SDK."""
 
@@ -198,7 +207,7 @@ class OpenHandsSDKExecutor(Executor):
         model: str | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
-        enable_browser: bool = False,
+        enable_browser: bool = True,
         enable_sub_agents: bool = False,
         max_iterations: int = 500,
         stream: bool = True,
@@ -327,10 +336,8 @@ class OpenHandsSDKExecutor(Executor):
         queue: asyncio.Queue[ExecutorEvent | object] | None,
     ) -> _OpenHandsSession:
         del queue
-        from omnigent.community.harness.openhands.inner.openhands_tools import (
-            register_openhands_harness_tools,
-        )
         from openhands.sdk import LLM, Agent, Conversation, Tool
+        from openhands.tools.preset.default import get_default_tools
 
         llm_kwargs: dict[str, Any] = {
             "model": model,
@@ -341,13 +348,11 @@ class OpenHandsSDKExecutor(Executor):
         if self._api_key:
             llm_kwargs["api_key"] = SecretStr(self._api_key)
         llm = LLM(**llm_kwargs)
-        if self._enable_browser or self._enable_sub_agents:
-            logger.warning(
-                "OpenHands community harness currently uses SDK-only local tools; "
-                "enable_browser and enable_sub_agents are ignored."
-            )
-        tool_names = register_openhands_harness_tools()
-        agent = Agent(llm=llm, tools=[Tool(name=name) for name in tool_names])
+        sdk_tools = get_default_tools(
+            enable_browser=self._enable_browser,
+            enable_sub_agents=self._enable_sub_agents,
+        )
+        agent = Agent(llm=llm, tools=[Tool(name=tool.name) for tool in sdk_tools])
         workspace = Path(cwd)
         workspace.mkdir(parents=True, exist_ok=True)
         conversation = Conversation(
@@ -370,7 +375,7 @@ class OpenHandsSDKExecutor(Executor):
         from openhands.sdk.llm import content_to_str
 
         loop = asyncio.get_running_loop()
-        pending_tools: dict[str, tuple[str, float]] = {}
+        pending_tools: dict[str, tuple[str, float, dict[str, Any]]] = {}
         in_think_block = False
 
         def put(event: ExecutorEvent) -> None:
@@ -388,19 +393,28 @@ class OpenHandsSDKExecutor(Executor):
             if isinstance(event, ActionEvent):
                 call_id = str(getattr(event, "tool_call_id", "") or "")
                 tool_name = str(getattr(event, "tool_name", "") or "tool")
-                pending_tools[call_id] = (tool_name, time.monotonic())
+                args = _tool_args_from_action(event)
+                pending_tools[call_id] = (tool_name, time.monotonic(), args)
                 put(
                     ToolCallRequest(
                         name=tool_name,
-                        args=_tool_args_from_action(event),
+                        args=args,
                         metadata={"call_id": call_id},
                     )
                 )
+                finish_text = _finish_text(tool_name, None, args)
+                if finish_text and not state.streamed_text:
+                    state.streamed_text = True
+                    put(TextChunk(text=finish_text))
             elif isinstance(event, ObservationEvent):
                 call_id = str(getattr(event, "tool_call_id", "") or "")
-                tool_name, started = pending_tools.pop(
+                tool_name, started, args = pending_tools.pop(
                     call_id,
-                    (str(getattr(event, "tool_name", "") or "tool"), time.monotonic()),
+                    (
+                        str(getattr(event, "tool_name", "") or "tool"),
+                        time.monotonic(),
+                        {},
+                    ),
                 )
                 result = _tool_result_from_observation(event)
                 put(
@@ -412,9 +426,10 @@ class OpenHandsSDKExecutor(Executor):
                         metadata={"call_id": call_id},
                     )
                 )
-                if tool_name == "finish" and isinstance(result, str) and result:
+                finish_text = _finish_text(tool_name, result, args)
+                if tool_name == "finish" and finish_text and not state.streamed_text:
                     state.streamed_text = True
-                    put(TextChunk(text=result))
+                    put(TextChunk(text=finish_text))
             elif isinstance(event, MessageEvent) and event.source == "agent":
                 if state.streamed_text:
                     return

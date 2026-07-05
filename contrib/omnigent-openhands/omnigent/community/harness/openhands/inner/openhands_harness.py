@@ -33,7 +33,7 @@ def _build_openhands_executor() -> Executor:
         model=os.environ.get(_ENV_MODEL) or None,
         api_key=os.environ.get(_ENV_API_KEY) or None,
         base_url=os.environ.get(_ENV_BASE_URL) or None,
-        enable_browser=_truthy(_ENV_ENABLE_BROWSER, default=False),
+        enable_browser=_truthy(_ENV_ENABLE_BROWSER, default=True),
         enable_sub_agents=_truthy(_ENV_ENABLE_SUB_AGENTS, default=False),
     )
 
